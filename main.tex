@@ -1,0 +1,251 @@
+% LLNCS template (Springer), Version 2.25
+\documentclass[runningheads]{llncs}
+%
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext}
+\usepackage[varvw]{newtxmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{cite}            % sorts and compresses multiple citations, e.g. [2-4]
+\usepackage{xcolor}
+\definecolor{linkblue}{RGB}{0,51,153}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,allcolors=linkblue,
+  pdftitle={Open Questions in Worst-Case Execution Time Analysis of Knowledge-Graph-Based SOTIF Runtime Monitors},
+  pdfauthor={Fabian Becker},
+  pdfsubject={WSEM – Sichere Systeme, OTH Regensburg},
+  pdfkeywords={WCET, Runtime Monitoring, Knowledge Graphs, SOTIF, Automated Driving, Hard Real-Time Systems}}
+\renewcommand\UrlFont{\rmfamily}
+\urlstyle{rm}
+%
+\begin{document}
+%
+\title{Open Questions in Worst-Case Execution Time Analysis of Knowledge-Graph-Based SOTIF Runtime Monitors}
+\titlerunning{Open Questions in WCET Analysis of KG-Based SOTIF Monitors}
+%
+\author{Fabian Becker}
+\authorrunning{F. Becker}
+\institute{Ostbayerische Technische Hochschule Regensburg, Seybothstr. 2, 93053 Regensburg, Germany\\
+\email{fabian.becker@st.oth-regensburg.de}}
+%
+\maketitle
+%
+\begin{abstract}
+Runtime monitors are a key measure against hazards that arise from functional
+insufficiencies of automated driving systems, as addressed by the Safety of
+the Intended Functionality (SOTIF). Knowledge graphs allow such monitors to
+reason about the semantic context of a traffic scene. As hard real-time tasks,
+however, these monitors also require a safe upper bound on their worst-case
+execution time (WCET). Classical static WCET analysis assumes fixed loop
+bounds and statically known memory addresses, whereas graph-based reasoning
+operates on data whose size and structure are determined by the traffic scene
+at runtime. This paper shows why static WCET analysis of knowledge-graph-based
+monitors yields loose bounds at the level of control flow, hardware, and algorithm,
+reviews existing approaches to WCET estimation of graph
+queries, and derives three open research questions: deriving loop bounds from
+domain knowledge in an open environment, predictable storage of graph data,
+and identifying an analysable fragment of knowledge-graph reasoning. As a
+SOTIF-specific research gap, a circular dependency is identified: the timing
+guarantee of the monitor relies on assumptions about the environment whose
+violation the monitor is meant to detect. Since violations of size limits
+are detectable at runtime, treating them as an alarm that identifies the
+broken assumption, similar to mode changes in mixed-criticality systems, is
+outlined as a direction for future research.
+
+\keywords{WCET \and Runtime Monitoring \and Knowledge Graphs \and SOTIF \and Automated Driving \and Hard Real-Time Systems}
+\end{abstract}
+%
+\section{Introduction}
+In automated driving, machine-learned perception may fail in situations that differ from its
+training data; a pedestrian in a carnival costume, for instance, may remain
+undetected because of the unusual shape~\cite{westhofen_using_2022}.
+No component is faulty here; the hazard arises because the intended
+functionality itself is insufficient. Such hazards are addressed by the Safety
+of the Intended Functionality (SOTIF, ISO~21448), whereas functional safety
+(ISO~26262) addresses hazards caused by faults, such as hardware or software
+failures~\cite{iso26262_2018,iso21448_2022,wang_survey_2024}. SOTIF gains importance with rising automation and a
+widening range of operating scenarios~\cite{wang_survey_2024}. The situations
+that expose such insufficiencies, called \emph{triggering conditions}, cannot
+be enumerated completely at design time, and demonstrating a catastrophic
+failure rate comparable to aviation, one per $10^9$ operating hours, would
+require billions of test hours, so testing alone cannot establish
+safety~\cite{koopman_challenges_2016}.
+
+Koopman and Wagner therefore recommend the \emph{monitor/actuator}
+pattern~\cite{koopman_challenges_2016}: a complex actuator, such as an
+ML-based planner, generates driving commands, while a simpler, independently
+verified monitor checks them against safety rules and triggers a safe fallback
+if a rule is violated.
+
+Criticality can arise from relations between objects, such as an occlusion,
+rather than from individual measurements~\cite{westhofen_using_2022}.
+A \emph{knowledge graph} (KG) captures such relations by representing a traffic
+scene as nodes (vehicles, pedestrians, crosswalks) connected by labelled edges
+(\emph{occludes}, \emph{isLocatedAt}), linked with traffic rules and domain
+knowledge. Safety rules can then be expressed as \emph{graph queries},
+patterns that are searched for in the graph. KG approaches in automated
+driving have shown promising results, in particular improved
+explainability~\cite{viktor_perception_2026}.
+
+The monitor is a \emph{hard} real-time task: a late verdict may trigger the
+fallback too late to preserve safety~\cite{zhu_predictable_2009}.
+Its timeliness, and any scheduling analysis of it~\cite{zhu_predictable_2009},
+therefore requires a safe upper bound on its \emph{worst-case execution time}
+(WCET)~\cite{wilhelm_worst-case_2008}.
+This creates a dilemma: neural networks have been made analysable by
+translating them into C code with fixed buffers and loop
+bounds~\cite{pearce_designing_2021,de_albuquerque_silva_acetone_2022}, which
+relies on their fixed structure, a property that scene graphs lack.
+The research question is: \emph{Which questions remain open in
+computing such bounds for KG-based SOTIF monitors?}
+
+\section{Why Knowledge Graphs Strain Static WCET Analysis}\label{sec:bg}
+The WCET is the maximum execution time of a program on a specific processor,
+taken over all admissible inputs and initial hardware states. \emph{Static}
+WCET analysis computes a safe upper bound on it without executing the program,
+combining several subtasks~\cite{wilhelm_worst-case_2008}: \emph{value
+analysis} derives value ranges that reveal many memory addresses and help to bound
+loops; \emph{control-flow analysis} bounds loop iterations (\emph{loop
+bounds}) and excludes infeasible paths; \emph{processor-behaviour analysis}
+bounds each code block on the hardware, assuming cache misses where hits
+cannot be proven; and \emph{bound calculation} combines the results.
+A KG monitor
+evaluates queries such as \emph{``Is there a crosswalk occluded by a parked
+vehicle while the ego vehicle approaches it faster than walking speed?''} and
+demands braking if a match is found. Since the query requires no detected
+pedestrian, it also covers the undetected costumed one. Bounds for such
+a monitor exist, via maximum object counts, but they become loose
+on three levels:
+\begin{itemize}
+\item \emph{Control flow:} The example query iterates over all crosswalks and, for
+  each, over all vehicles. A safe loop bound is the product of both maximum
+  counts, whereas the actual number is determined by the scene, which makes
+  the execution time heavily data-dependent~\cite{bur_worst-case_2021}.
+\item \emph{Hardware:} Dynamic memory allocation defeats cache
+  analysis~\cite{herter_making_2009}, so graph data is kept in preallocated
+  arrays. Value analysis, however, cannot know at design time which objects
+  these arrays will hold or in which order~\cite{bur_worst-case_2021}, so
+  misses must be assumed for many edges that are followed.
+\item \emph{Algorithm:} KG monitors often derive new facts by rules, for
+  example \emph{``a pedestrian near an occluded crosswalk is endangered''}.
+  A derived fact can trigger further rules, so the reasoner repeats until no
+  new facts arise. The number of these rounds depends on the
+  scene~\cite{chen_response_1995}.
+\end{itemize}
+
+\section{State of the Art}\label{sec:sota}
+\paragraph{WCET of graph queries.}
+An early approach by Burmester et al.~\cite{burmester_worst-case_2005}
+bounds the execution time of graph patterns by fixing the maximum number of
+linked objects at design time and pre-allocating all objects; the cost of
+elementary operations is measured on the target hardware in worst-case
+scenarios.
+B\'ur et al.~\cite{bur_towards_2019,bur_worst-case_2021} replace these
+measurements by static analysis, demonstrated on a model railway; no later
+work on this problem could be found.
+In~\cite{bur_towards_2019}, monitors are generated as C code from graph
+queries, and a
+\emph{parametric} WCET is computed~\cite{bygde_efficient_2011}: a formula whose variables
+are, for instance, the numbers of objects of each type. At runtime, the current
+object counts are inserted to obtain the current bound.
+
+The follow-up work~\cite{bur_worst-case_2021} observes that bounds based only
+on the maximum memory size are safe but highly pessimistic, because they
+include impossible graphs, such as more trains than track segments. The
+authors therefore use a \emph{graph solver}~\cite{semerath_graph_2018}, a tool
+that automatically constructs graphs satisfying given constraints, to search
+for a \emph{witness model}: the valid graph up to a given size on which the
+monitor takes longest according to the timing estimate. For models with up to
+25 objects, these domain constraints yielded bounds at least as tight as
+those of conventional low-level analysis, and tighter for the most complex
+query. The bound is safe for every graph within this scope, but says nothing
+about graphs outside it.
+
+\paragraph{Rule-based reasoning.}
+Deciding whether a rule program terminates within bounded time is
+undecidable in general and intractable even for finite
+domains~\cite{mok_formal_1989}. Chen and Cheng~\cite{chen_response_1995} identify syntactic
+and semantic
+restrictions under which bounds become computable, a route open to KG
+monitors as well.
+
+A recent systematic review confirms this for automated driving: only few
+studies report reasoning latency or computational benchmarks, and real-time
+operation remains a major obstacle~\cite{viktor_perception_2026}.
+
+
+\section{Open Questions}\label{sec:oq}
+\paragraph{OQ1 (control flow): Tight loop bounds in an open environment.}
+Domain constraints tighten bounds, but two problems remain. First, scale: a real traffic scene contains hundreds of
+lanes, signs, and road users instead of 25 objects, and the number of possible
+graphs grows exponentially with their size~\cite{bur_worst-case_2021}. Second, the
+bound holds only within the assumed space of valid
+graphs~\cite{burmester_worst-case_2005,bur_worst-case_2021}, whereas SOTIF is concerned precisely with
+unforeseen triggering conditions~\cite{wang_survey_2024}, for example an
+unusually large crowd at a crosswalk. This reveals a circular
+dependency: the monitor's timing guarantee rests on assumptions about the
+environment whose violation the monitor is supposed to detect. An unforeseen
+scene can thus break the actuator's training-data assumption and the monitor's
+timing bound at once, although the monitor/actuator
+pattern assumes independent failures~\cite{koopman_challenges_2016}. The
+parametric approach evaluates the bound at runtime from the current object
+counts~\cite{bur_towards_2019}, so exceeding the design-time size limits is
+detectable before the query runs; checking structural constraints, in
+contrast, is itself a query that needs a bound. Similar to mixed-criticality systems, which
+change mode when a task exceeds its low-criticality
+budget~\cite{burns_survey_2017}, such a size violation could serve as an
+alarm: it would indicate an unforeseen scene, and the exceeded parameter
+would identify the broken assumption. Whether this is feasible, how often
+the alarm would force a fallback, and how it enters the SOTIF safety
+argument remains to be investigated.
+
+\paragraph{OQ2 (hardware): Predictable storage of graph data.}
+It is open how allocation strategy, data arrangement (for example,
+statically allocated arrays per object type, as in the monitors
+of~\cite{bur_worst-case_2021}), and query order can be designed jointly so
+that cache hits remain provable. B\'ur et al.\ name witness models that also
+cover the memory arrangement as a long-term goal~\cite{bur_worst-case_2021}.
+In addition, their evaluation disabled the instruction cache and used a
+single-core processor, whereas the multi-core processors considered for
+automated driving share caches and memory, so cores delay each
+other~\cite{maiza_survey_2019}.
+
+\paragraph{OQ3 (algorithm): An analysable fragment of KG reasoning.}
+Existing results cover graph patterns evaluated in a fixed
+order~\cite{bur_towards_2019,bur_worst-case_2021}. KG
+approaches in automated driving, however, also use \emph{ontologies}: formal
+class hierarchies and logical axioms from which a reasoner derives new
+facts. Westhofen et al.\ formulate theirs in the full language OWL~2~DL and
+report extensive time and memory consumption of the reasoner on large
+scenes~\cite{westhofen_using_2022}. Reasoning in this language is doubly
+exponential when rules and data both vary, whereas restricted profiles are
+polynomial for fixed rules~\cite{w3c_owl2_profiles_2012}, which still does
+not yield tight WCET bounds~\cite{bur_towards_2019}.
+As for neural networks and rule-based
+systems~\cite{chen_response_1995}, a restricted subset of queries and rules
+must therefore be identified that is expressive enough for SOTIF rules and still
+admits bounded execution time. Such a fragment would shift the assumptions
+from the rules, which are fixed and checkable at design time, to the scene
+parameters, which can be checked at runtime as in OQ1. A complete bound must also cover the
+construction of the graph from perception data, which B\'ur et al.\
+exclude~\cite{bur_worst-case_2021}, although the graph has to be rebuilt at
+every time step and its construction can itself take considerable
+time~\cite{woodlief_sgsm_2025}.
+
+\section{Conclusion}
+KGs allow SOTIF monitors to reason about the context of a traffic scene, but
+their timing behaviour cannot yet be certified. Parametric WCET formulas and
+witness models show that static analysis of graph queries is possible in
+principle, yet only for small graphs, single-core hardware, and simple
+patterns. Beyond these scaling issues, SOTIF sharpens a conceptual problem:
+the WCET bound rests on environmental assumptions that an unforeseen scene can
+break together with the actuator's. Since violations of size limits are
+detectable at runtime, they could, like budget overruns in mixed-criticality systems, trigger
+a mode change and name the broken assumption. Integrating such an alarm into
+the SOTIF safety argument is a promising next step.
+
+%
+\bibliographystyle{splncs04-unsort}
+\bibliography{references}
+\end{document}

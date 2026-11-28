@@ -1,0 +1,9 @@
+# Latex build artifacts
+build/**
+!build/main.pdf
+
+# WIP artifacts
+checkpoints/**
+
+# Papers (some are licensed)
+papers/**
