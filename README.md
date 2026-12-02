@@ -12,17 +12,20 @@ a pedestrian in an unusual costume that machine-learned perception misses.
 Knowledge graphs let such a monitor reason about relations in a traffic scene,
 such as a crosswalk occluded by a parked vehicle, instead of individual
 detections. As a hard real-time task, however, the monitor needs a safe upper
-bound on its worst-case execution time (WCET), and static WCET analysis
-assumes fixed loop bounds and known memory addresses that graph data does not
-provide.
+bound on its worst-case execution time (WCET). Such bounds exist via maximum
+object counts, but because loop counts and memory accesses depend on the
+scene, they become loose.
 
-The paper explains why the bounds become loose at the level of control flow,
-hardware and algorithm, reviews existing work on WCET of graph queries
+The paper traces this looseness to control flow, hardware and algorithm,
+reviews existing work on WCET of graph queries
 (Burmester et al.; Búr et al.), and derives three open questions:
 
 1. **OQ1, control flow:** tight loop bounds in an open environment, including
    a circular dependency: the timing bound rests on assumptions about the
-   environment whose violation the monitor is meant to detect.
+   environment whose violation the monitor is meant to detect. Since size
+   violations are detectable at runtime, they could serve as a signal that
+   names the broken assumption, similar to mode changes in mixed-criticality
+   systems.
 2. **OQ2, hardware:** storing graph data so that cache analysis stays precise,
    also on multi-core processors.
 3. **OQ3, algorithm:** a fragment of knowledge-graph reasoning that is
