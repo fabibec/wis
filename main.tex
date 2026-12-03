@@ -35,18 +35,18 @@ Ostbayerische Technische Hochschule Regensburg, Seybothstr. 2, 93053 Regensburg,
 \begin{abstract}
 Runtime monitors are an established measure against hazards that arise from functional
 insufficiencies of automated driving systems, as addressed by the Safety of
-the Intended Functionality (SOTIF). Knowledge graphs allow such monitors to
+the Intended Functionality (SOTIF). Knowledge graphs (KGs) allow such monitors to
 reason about the semantic context of a traffic scene. As hard real-time tasks,
 however, these monitors also require a safe upper bound on their worst-case
 execution time (WCET). Classical static WCET analysis assumes fixed loop
 bounds and statically known memory addresses, whereas graph-based reasoning
 operates on data whose size and structure are determined by the traffic scene
-at runtime. This paper shows why static WCET analysis of knowledge-graph-based
+at runtime. This paper shows why static WCET analysis of KG-based
 monitors yields loose bounds at the level of control flow, hardware, and algorithm,
 reviews existing approaches to WCET estimation of graph
 queries, and derives three open research questions: deriving loop bounds from
 domain knowledge in an open environment, predictable storage of graph data,
-and identifying an analysable fragment of knowledge-graph reasoning. As a
+and identifying an analysable fragment of KG reasoning. As a
 SOTIF-specific research gap, a circular dependency is identified: the timing
 guarantee of the monitor relies on assumptions about the environment whose
 violation the monitor is meant to detect. Since violations of size limits
@@ -156,13 +156,13 @@ authors therefore use a \emph{graph solver}~\cite{semerath_graph_2018}, a tool
 that automatically constructs graphs satisfying given constraints, to search
 for a \emph{witness model}: the valid graph up to a given size on which the
 monitor takes longest according to the timing estimate. For models with up to
-25 objects, these domain constraints yielded bounds at least as tight as
-those of conventional low-level analysis, and tighter for the most complex
+25 objects, these domain constraints never yielded looser bounds than
+conventional low-level analysis and improved on it for the most complex
 query. The bound is safe for every graph within this scope, but says nothing
 about graphs outside it. No later work on this problem could be found.
 
 \paragraph{Rule-based reasoning.}
-Whether a rule-based program terminates within bounded time is
+Whether rule-based programs terminate within bounded time is
 undecidable in general and intractable even for finite
 domains~\cite{mok_formal_1989}. Chen and Cheng~\cite{chen_response_1995} identify syntactic
 and semantic
@@ -190,7 +190,7 @@ timing bound at once, although the monitor/actuator
 pattern assumes independent failures~\cite{koopman_challenges_2016}. The
 parametric approach evaluates the bound at runtime from the current object
 counts~\cite{bur_towards_2019}, so exceeding the design-time size limits is
-detectable before the query runs. Checking structural constraints, in
+detectable before the query runs. Checking domain constraints, in
 contrast, is itself a query that needs a bound. Similar to mixed-criticality systems, which
 change mode when a task exceeds its low-criticality
 budget~\cite{burns_survey_2017}, such a size violation could serve as a
@@ -224,8 +224,8 @@ time~\cite{bur_towards_2019}. As
 for rule-based systems~\cite{chen_response_1995}, a restricted subset of queries
 and rules must therefore be identified that is expressive enough for SOTIF
 rules and still admits bounded execution time. In such a fragment, the rules
-would be fixed and the reasoning rounds bounded at design time, leaving only the scene parameters
-as assumptions, which can be checked at runtime as in OQ1. A complete bound must also cover the
+would be fixed and the reasoning rounds bounded at design time, leaving only assumptions about the
+scene, verifiable at runtime via object counts or queries of the same fragment. A complete bound must also cover the
 construction of the graph from perception data, which B\'ur et al.\
 exclude~\cite{bur_worst-case_2021}, although the graph has to be rebuilt at
 every time step and its construction can itself take considerable
